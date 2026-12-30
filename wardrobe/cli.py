@@ -27,6 +27,8 @@ def parser():
     p.add_argument("--category")
     p.add_argument("--base")
     subs.add_parser("stats", help="Count sets, items and working records")
+    subs.add_parser("sync", help="Exchange changes with the paired VRDex account now")
+    subs.add_parser("sync-status", help="Show connection, last update and any conflicting keys")
     p = subs.add_parser("show", help="Inspect a record, its sources, related sets and history")
     p.add_argument("key")
     p = subs.add_parser("add", help="Create one item or set")
@@ -50,6 +52,7 @@ def parser():
     p.add_argument("--status", choices=m.STATUS, default="")
     p.add_argument("--file", action="append", default=[], help="Fingerprint this local artifact")
     p.add_argument("--if-revision", type=int, help="Reject a stale edit or repeated submission")
+    p.add_argument("--picture", type=Path, help="Set a small WebP preview, with --if-revision")
     p = subs.add_parser("scan", help="Find unlinked asset files under one local folder")
     p.add_argument("folder", type=Path)
     p.add_argument("--include-linked", action="store_true", help="Also list matching keys and folder references")
@@ -97,6 +100,7 @@ def search(db, args):
 
 def detail(db, key):
     row = store.find(db, key)
+    row["hasPicture"] = bool(row["entry"].get("thumbnail") or row["entry"].get("cover"))
     row["entry"].pop("thumbnail", None)
     row["entry"].pop("cover", None)
     row["history"] = store.history(db, key)
@@ -176,10 +180,32 @@ def run(db, args):
     elif command == "record":
         note = dict(summary=args.summary, test=args.tested, next=args.next, project=args.project, version=args.version)
         revision = store.capture(db, args.key, note, args.file, base=args.base, state=args.status,
-                                 revision=args.if_revision)
+                                 revision=args.if_revision, picture=args.picture)
     else:
         raise ValueError("Unknown operation")
     return {"key": args.key, "revision": revision}
+
+
+def execute(args):
+    from . import sync, worker
+    folder = store.home(args.library)
+    if args.command in ("sync", "sync-status"):
+        m.require((folder / "wardrobe.sqlite3").is_file(), "Choose an existing library")
+        if args.command == "sync":
+            return worker.run(folder)[0]
+        with store.connect(folder) as db:
+            return sync.status(db)
+    with store.connect(folder) as db:
+        output = run(db, args)
+        write = args.command in ("add", "record", "restore") or (args.command == "import" and not args.dry_run)
+        paired = write and sync.settings(db).get("secret")
+    if paired:
+        # A completed local save stays successful while the service is offline.
+        try:
+            output["sync"] = worker.run(folder)[0]
+        except (OSError, sqlite3.Error):
+            output["sync"] = {"issue": "Saved locally. Sync will retry in the editor."}
+    return output
 
 
 def main(argv=None):
@@ -207,8 +233,7 @@ def main(argv=None):
             else:
                 inventory.print_scan(result)
             return 0
-        with store.connect(args.library) as db:
-            output = run(db, args)
+        output = execute(args)
         if not args.json and args.command == "search":
             for r in output:
                 print(f"{r['key']}\t{r['title']}\t{r['category']}\t{r['creator']}\tr{r['revision']}")

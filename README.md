@@ -29,6 +29,14 @@ Your browser opens a local editor. Keep the terminal open while you work. Press 
 
 To check an existing folder for files you missed, run `python -m wardrobe scan "path/to/assets"`. This reads filenames and compares them with your library. It never imports a folder on its own.
 
+## Connect to VRDex
+
+Choose **Connect to VRDex** in the sidebar. Check the account in the window that opens, compare the six characters in both windows, then choose **Connect**. The demo stays offline.
+
+Wardrobe combines your local catalog with your [private VRDex library](https://vrdex.net/account/library). It checks for changes when you open the editor, after an edit and every minute while open. The terminal also syncs after saving. If you change the same field in both places, choose **Review changes** to compare the two values.
+
+Before connecting, check the notes, fit information and pictures you want to share with your account. To skip a card, edit it and select **Keep this card out of sync**. File links, purchase details under **Private details**, tags and your edit history always stay on the computer. [Sync controls and recovery](docs/workflows.md#sync-and-recovery) cover offline use, revocation and private fit exclusions.
+
 ### Where things live
 
 The editor listens on this computer only. It stores one SQLite database in `~/.wardrobe` unless you choose a different folder with `--library` or `WARDROBE_LIBRARY`. Keep that folder outside source control. The database is **not encrypted**. Anyone who can read it can see the collection. Keep the terminal link private.
@@ -39,6 +47,6 @@ The editor listens on this computer only. It stores one SQLite database in `~/.w
 | Export | Titles, creators, links, pictures, item notes, fits and sets. Review this file before sharing. |
 | Import | Adds missing keys and flags differences. Optionally fills blank images on matching records. |
 
-Linked meshes, projects and archives stay where you put them. Back them up separately. This app does not upload assets, watch folders or change a Unity or Blender project.
+Linked meshes, projects and archives stay where you put them. Back them up separately. Wardrobe leaves your Unity and Blender projects untouched.
 
 [Use the command line and import a collection](docs/workflows.md) · [Contributing](CONTRIBUTING.md)

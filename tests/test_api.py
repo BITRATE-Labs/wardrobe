@@ -43,6 +43,11 @@ class LoopbackTest(unittest.TestCase):
         self.assertEqual(status, expected, body[:200])
         return json.loads(body)
 
+    def test_demo_cannot_pair_or_start_sync(self):
+        for action in ("status", "connect", "now", "resume", "resolve"):
+            with self.subTest(action=action):
+                self.post("sync/" + action, expected=400)
+
     def test_only_editor_resources_are_served(self):
         self.assertEqual(self.app.server_address[0], "127.0.0.1")
         for url in server.PUBLIC:

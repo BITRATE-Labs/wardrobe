@@ -249,7 +249,7 @@ def fingerprint(path):
     return {"path": str(p), "sha256": hash_value, "bytes": after.st_size}
 
 
-def capture(db, identity, note, files=(), *, revision=None, base="", state="", links=None):
+def capture(db, identity, note, files=(), *, revision=None, base="", state="", links=None, picture=None):
     """Append a private finding and optionally advance a named fit."""
     artifacts = [fingerprint(p) for p in files]
     open_write(db)
@@ -257,6 +257,11 @@ def capture(db, identity, note, files=(), *, revision=None, base="", state="", l
     entry, local, rev = current["entry"], current["local"], current["revision"]
     if revision is not None and rev != revision:
         raise Conflict(f"Expected revision {revision}, found {rev}")
+    if picture is not None:
+        m.require(revision is not None, "Updating a picture requires --if-revision")
+        group = current["kind"] == "group"
+        entry["cover" if group else "thumbnail"] = m.preview_file(picture, group)
+        local["tags"] = [t for t in local["tags"] if t not in m.RENDER_TAGS]
     references = m.extra({"files": [] if links is None else links})["files"]
     if references:
         note = {**note, "links": references}
@@ -288,7 +293,11 @@ def restore(db, identity, at, expected):
     m.require(type(at) is int and 0 < at < card["revision"], "Choose an older revision")
     row = db.execute("SELECT data,extra FROM journal WHERE card=? AND rev=?", (identity, at)).fetchone()
     m.require(row, "Revision not found")
-    return save(db, card["kind"], json.loads(row["data"]), json.loads(row["extra"]), expected,
+    local = json.loads(row["extra"])
+    # Restoring a picture or a fit must never silently opt the card back into sync.
+    private = [tag for tag in card["local"]["tags"] if tag.casefold() in m.LOCAL_TAGS]
+    local["tags"] = [t for t in local["tags"] if t.casefold() not in m.LOCAL_TAGS] + private
+    return save(db, card["kind"], json.loads(row["data"]), local, expected,
                 {"summary": f"Restored revision {at}"})
 
 

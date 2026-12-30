@@ -32,6 +32,10 @@ python -m wardrobe record jacket "Raised the cuffs to clear the gloves" --base N
 
 Without `--base`, the work revision stays in the private history. With it, the revision also appears on the fit in catalog exports. Fit status can be `planned`, `fitted` or `tested`.
 
+### Attach the latest render
+
+If your render tool exports a small WebP, include `--picture preview.webp --if-revision 4` with `record`. Use the current revision from `show`. An item accepts up to 13,482 bytes of image data and a set accepts 35,982. Use a static file with no embedded metadata. The previous picture stays in History. To use a full-size picture, choose **Edit details** in the editor and replace the image there.
+
 ## Find files you missed
 
 ~~~sh
@@ -87,6 +91,37 @@ Every set must refer to records inside the same file. Keys must be unique. A set
 If an item or set needs a picture and every other field matches, **Fill missing images** can add it. In the terminal, include `--fill-images` with `--dry-run` to see the affected keys in `filled`. Remove `--dry-run` to apply. Without the option, eligible keys are listed under `fillable` and their images stay blank. A changed fit, a different member order or an existing picture prevents replacement.
 
 An item can also have `creator`, `sourceUrl` (a public HTTPS listing), `notes`, `thumbnail` and up to twelve `fits`. Each fit has a `base`, `status`, optional `revision` and `notes`. A set can have a `cover`. The editor resizes images for transfer. In private intake, `local` also accepts `files` (a list of paths) and `acquired` (a date string). A source label containing “receipt” appears under Receipts. Use “Installed package” for an installed dependency. Neither label proves permission to redistribute an asset.
+
+## Sync and recovery
+
+Sync is optional. Start in the local editor, then sign in at [VRDex](https://vrdex.net/account/library) if prompted. Check the account and code before connecting. Windows protects the connection with the current user's credentials. On macOS and Linux, install the optional package with `python -m pip install ".[sync]"` and unlock the system keychain. The editor works offline without these packages.
+
+| Task | Action |
+| --- | --- |
+| Check for changes | Open the sidebar's VRDex button and choose **Sync now**. The terminal commands are `python -m wardrobe sync` and `python -m wardrobe sync-status`. |
+| Edit while offline | Save normally. The next successful check picks up pending changes. Closing the editor stops background checks. |
+| Compare two versions | Open **Review changes**. Choose the local or VRDex values for the fields shown. Changes to separate fields are combined automatically. |
+| Keep a card here | Select **Keep this card out of sync** before connecting or creating the card. This skips future updates. An existing online copy stays there. Excluding a set leaves its individual pieces eligible. |
+| Recover an online removal | Wardrobe keeps the local card, its history and its file links. Open the editor and clear **Keep this card out of sync** to send it back. |
+| Stop syncing | Use **Pause** or **Disconnect**. To remove the computer's access on VRDex, revoke **Wardrobe desktop** under [Tokens](https://vrdex.net/developers/tokens). |
+
+### Keep selected fits private
+
+For a library with shared source material, you can exclude keys or particular fits before pairing. Save `sync-policy.json` beside the database. Leave out fields you don't use. Use the item's stable key, not its title.
+
+~~~json
+{
+  "exclude": ["set.study"],
+  "privateBases": ["Prototype"],
+  "privateFits": [{"key": "item.jacket", "base": "Sample"}]
+}
+~~~
+
+Excluded fits stay attached to the local item when another field changes online. An existing connection pauses transfers if its saved exclusions no longer match this file. Restore the previous file before continuing. For a single item, the editor checkbox is easier to change. Exclusions apply to sync only. A manual export includes all catalog fields.
+
+### Backups and accounts
+
+A library stays paired to its original account even if you disconnect. To use a second account, open an empty folder with `--library`. Backups include the private sync history but omit the credential. Keep your exclusions file with your private backup. Reconnect a restored library to the same account.
 
 ## Back up and recover
 

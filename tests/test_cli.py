@@ -21,6 +21,28 @@ class TerminalTest(unittest.TestCase):
         self.assertEqual(code, exit_code, error.getvalue())
         return json.loads(error.getvalue() if exit_code else out.getvalue())
 
+    def test_record_picture_keeps_an_edit_reversible_and_rejects_stale_images(self):
+        import base64
+        picture = self.root / "thumbnail.webp"
+        picture.write_bytes(base64.b64decode("UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA"))
+        self.call("add", "cap", "Cap", "--tag", "Mesh preview")
+        command = ["record", "cap", "New preview", "--picture", picture]
+        self.call(*command, exit_code=2)
+        self.call(*command, "--if-revision", "1")
+        photo = self.call("show", "cap")
+        self.assertTrue(photo["hasPicture"])
+        export = self.root / "with-image.json"
+        self.call("export", export)
+        thumbnail = json.loads(export.read_text(encoding="utf-8"))["items"][0]["thumbnail"]
+        self.assertEqual(base64.b64decode(thumbnail.split(",")[1]), picture.read_bytes())
+        self.assertNotIn("Mesh preview", photo["local"]["tags"])
+        self.call(*command, "--if-revision", "1", exit_code=2)
+        self.call("restore", "cap", "1", "--if-revision", "2")
+        self.assertFalse(self.call("show", "cap")["hasPicture"])
+        picture.write_bytes(picture.read_bytes() + b"EXIF" + bytes(4))
+        self.call(*command, "--if-revision", "3", exit_code=2)
+        self.assertEqual(self.call("show", "cap")["revision"], 3)
+
     def test_scripted_edit_and_recovery(self):
         file = self.root / "piece.blend"
         file.write_bytes(b"mock input")

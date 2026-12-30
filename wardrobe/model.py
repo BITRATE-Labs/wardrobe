@@ -19,6 +19,9 @@ STATUS = ("planned", "fitted", "tested")
 ITEM_FIELDS = ("key", "title", "category", "creator", "sourceUrl", "stockVersion", "notes", "fits", "thumbnail")
 GROUP_FIELDS = ("key", "title", "items", "groups", "cover")
 EXTRA_FIELDS = ("tags", "sources", "acquired", "files", "context")
+HELD = "Removed on VRDex"
+LOCAL_TAGS = frozenset({"local only", HELD.casefold()})
+RENDER_TAGS = ("Mesh preview", "Poiyomi preview", "Studio finish", "Estimated finish")
 MAX_FILE = 64 * 1024 * 1024
 
 
@@ -72,6 +75,25 @@ def photo(value, limit):
     require(len(raw) >= 30 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP" and
             int.from_bytes(raw[4:8], "little") + 8 == len(raw), "Invalid WebP")
     return value
+
+
+def preview_file(path, group):
+    """Read a static WebP without transferring embedded metadata."""
+    limit = 48000 if group else 18000
+    require(path.is_file() and path.stat().st_size <= limit, "Choose a small WebP thumbnail")
+    with path.open("rb") as stream:
+        raw = stream.read(limit + 1)
+    # A preview must be a single VP8/VP8L image, with optional transparency.
+    chunks = []
+    pos = 12
+    while pos + 8 <= len(raw):
+        name = raw[pos:pos + 4]
+        size = int.from_bytes(raw[pos + 4:pos + 8], "little")
+        chunks.append(name)
+        pos += 8 + size + (size % 2)
+    valid = ([b"VP8 "], [b"VP8L"], [b"VP8X", b"ALPH", b"VP8 "], [b"VP8X", b"VP8L"])
+    require(pos == len(raw) and chunks in valid, "Use a static WebP without embedded metadata")
+    return photo("data:image/webp;base64," + base64.b64encode(raw).decode("ascii"), limit)
 
 
 def array(value, limit=10000):

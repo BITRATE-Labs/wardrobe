@@ -40,3 +40,5 @@ node_modules/
 *.local.*
 .DS_Store
 Thumbs.db
+*.secret
+.wardrobe-sync.lock

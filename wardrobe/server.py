@@ -9,7 +9,7 @@ import sqlite3
 import sys
 import webbrowser
 
-from . import model as m, store
+from . import model as m, store, worker
 
 PUBLIC = {
     "/": ("index.html", "text/html"),
@@ -17,6 +17,7 @@ PUBLIC = {
     "/art.js": ("art.js", "text/javascript"),
     "/common.js": ("common.js", "text/javascript"),
     "/editor.js": ("editor.js", "text/javascript"),
+    "/sync.js": ("sync.js", "text/javascript"),
     "/app.js": ("app.js", "text/javascript"),
 }
 POLICY = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; "
@@ -129,7 +130,9 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(length).decode("utf-8"))
             op = self.path[5:]
             with store.connect(self.server.library) as db:
-                if op == "backup":
+                if op.startswith("sync/") and not self.server.demo:
+                    result = self.server.sync.handle(db, op, data)
+                elif op == "backup":
                     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
                     folder = self.server.library / "Backups"
                     folder.mkdir(exist_ok=True)
@@ -151,6 +154,7 @@ def create(library, port=0, demo=False):
         pass
     srv = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     srv.library, srv.demo = store.home(library), demo
+    srv.sync = worker.Worker(srv.library)
     srv.token = secrets.token_urlsafe(32)
     srv.authority = f"127.0.0.1:{srv.server_port}"
     srv.origin = "http://" + srv.authority
@@ -163,9 +167,14 @@ def serve(library, port=0, open_browser=True, *, demo=False):
         print("Disposable sample library" if demo else "Local Wardrobe library")
         print("Open privately on this computer. Press Ctrl+C to stop.")
         print(address, flush=True)
+        if not demo:
+            srv.sync.start()
         if open_browser:
             webbrowser.open(address)
         try:
             srv.serve_forever()
         except KeyboardInterrupt:
             print("Editor closed.", file=sys.stderr)
+        finally:
+            if not demo:
+                srv.sync.stop()

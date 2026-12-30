@@ -1,5 +1,6 @@
 import { $, state, node, card, photo, button, select, refresh, notice, drawer, task } from "./common.js";
 import { icon } from "./art.js";
+import { setupSync } from "./sync.js";
 import { inspect, create, transfers } from "./editor.js";
 
 const view = { area: "Library", query: "", category: "", filter: "", sort: "featured", limit: 72 };
@@ -32,8 +33,6 @@ function drawNav() {
     navRow("Linked files", "file", "Files", state.cards.filter(c => c.fileCount > 0).length),
     navRow("Receipts", "receipt", "Receipts", state.cards.filter(receipt).length),
     navRow("Installed", "storage", "Installed", state.cards.filter(installed).length));
-  $("#location").textContent = state.demo ? "Demo library" : "Local library";
-  $("#location-note").textContent = state.demo ? "Resets on exit" : "Stored on this computer";
   $("#mode").textContent = state.demo ? "Demo" : "";
 }
 
@@ -212,4 +211,4 @@ document.addEventListener("visibilitychange", async () => {
     try { await refresh(); redraw(); } catch (error) { notice(error.message); }
   }
 });
-try { await refresh(); redraw(); } catch (error) { $("#loading").textContent = error.message; }
+try { await refresh(); redraw(); setupSync(); } catch (error) { $("#loading").textContent = error.message; }

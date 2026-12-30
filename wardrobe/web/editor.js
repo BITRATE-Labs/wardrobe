@@ -96,7 +96,8 @@ function show(c, stack, tab) {
   identity.title = "Copy item key";
   const label = node("div", "identity-block", node("strong", "", title), identity);
   if (e.stockVersion) label.append(node("small", "", "Stock " + e.stockVersion));
-  if (c.local.tags.includes("Mesh preview")) label.append(node("small", "", "Mesh preview · Studio colors"));
+  const credit = c.local.tags.find(t => renderLabels.has(t));
+  if (credit) label.append(node("small", "", renderLabels.get(credit)));
   if (e.sourceUrl) {
     const link = node("a", "", "Store page", icon("external"));
     link.href = e.sourceUrl;
@@ -365,7 +366,7 @@ function itemFields(e) {
   const stock = input(e.stockVersion, "Optional", 80);
   const url = input(e.sourceUrl, "https://", 500);
   url.type = "url";
-  const notes = input(e.notes, "Included in catalog exports", 1200, 2);
+  const notes = input(e.notes, "Included in sync and catalog exports", 1200, 2);
   const fits = fitControls(e.fits);
   const form = node("div", "column", pair(field("Creator", suggestions(creator, state.cards.map(c => c.entry.creator))),
     field("Category", category)), pair(field("Store page", url), field("Stock version", stock)),
@@ -375,19 +376,33 @@ function itemFields(e) {
 }
 
 function privateFields(local) {
-  const tags = input(local.tags.join(", "), "Separate tags with commas", 4000);
+  const skip = tag => ["local only", "removed on vrdex"].includes(tag.toLowerCase());
+  const held = local.tags.filter(skip);
+  const keep = node("input");
+  keep.type = "checkbox";
+  keep.checked = held.length > 0;
+  const tagList = local.tags.filter(t => !skip(t));
+  const tags = input(tagList.join(", "), "Separate tags with commas", 4000);
+  const retention = node("label", "keep-local", keep, node("span", "", "Keep this card out of sync",
+    node("small", "", "An existing copy on VRDex stays there. Catalog exports still include this card.")));
+  retention.hidden = state.demo;
+  function readTags() {
+    const values = listOf(tags.value);
+    if (!keep.checked || values.some(skip)) return values;
+    return values.concat(held.length ? held : ["Local only"]);
+  }
   const sources = input(local.sources.join(", "), "Store or archive", 4000);
   const acquired = input(local.acquired, "", 30);
   const files = input(local.files.join("\n"), "One file or folder path per line", 100000, 3);
   const context = input(local.context, "Private notes about this source or fit", 8000, 4);
-  return { el: fold("Private details", note("Stays in the local library."), field("Tags", tags),
+  return { retention, el: fold("Private details", note("Stays in the local library."), field("Tags", tags),
     pair(field("Sources", sources), field("Acquired", acquired)), field("File links", files), field("Working notes", context)),
     clearPreview: () => {
-      if (!local.tags.includes("Mesh preview")) return;
-      local.tags = local.tags.filter(t => t !== "Mesh preview");
-      tags.value = listOf(tags.value).filter(t => t !== "Mesh preview").join(", ");
+      if (!local.tags.some(t => renderLabels.has(t))) return;
+      local.tags = local.tags.filter(t => !renderLabels.has(t));
+      tags.value = listOf(tags.value).filter(t => !renderLabels.has(t)).join(", ");
     },
-    read: () => ({ tags: listOf(tags.value), sources: listOf(sources.value), acquired: acquired.value,
+    read: () => ({ tags: readTags(), sources: listOf(sources.value), acquired: acquired.value,
       files: fileLinks(files.value), context: context.value }) };
 }
 
@@ -421,7 +436,7 @@ function edit(source) {
     await changed(result, revision ? "Changes saved" : "Added to library");
   }, true);
   const body = actions.body;
-  body.append(photoControl(c, actions, priv.clearPreview), field("Title", title), metadata.el, priv.el);
+  body.append(photoControl(c, actions, priv.clearPreview), field("Title", title), metadata.el, priv.el, priv.retention);
   if (revision) body.append(field("Change note", message));
   else body.append(fold("Custom key", field("Stable key", key)));
   title.focus();
@@ -525,3 +540,10 @@ export function transfers() {
     }, backupResult), backupResult);
   openDialog(task, "Library files", panel);
 }
+
+const renderLabels = new Map([
+  ["Mesh preview", "Mesh preview · Studio colors"],
+  ["Poiyomi preview", "Unity · Authored Poiyomi materials"],
+  ["Studio finish", "Unity · Textured in Poiyomi"],
+  ["Estimated finish", "Unity · Some finishes estimated"]
+]);

@@ -57,6 +57,23 @@ class LibraryTest(unittest.TestCase):
             self.assertEqual(card["local"]["tags"], ["local-tag", "extra"])
             self.assertEqual(card["revision"], 3)
 
+    def test_catalog_updates_keep_the_last_fit_searchable(self):
+        with store.connect(self.folder) as db:
+            store.capture(db, "cape", {"summary": "Moved clasp", "test": "Fastened hood", "next": "Test scarf"})
+            prior = store.activity_index(db)
+            self.assertEqual(prior["cape"]["lastRevision"], 2)
+            data = example()
+            data["local"]["cape"]["tags"].append("Mesh preview")
+            data["local"]["lamp"] = {"tags": ["Mesh preview"]}
+            store.ingest(db, data)
+            self.assertEqual(store.activity_index(db), prior)
+            self.assertEqual(store.history(db, "cape")[0]["origin"], "import")
+            self.assertIn("Test scarf", store.edit_index(db)["cape"])
+            self.assertNotIn("lamp", store.edit_index(db))
+            store.save(db, "item", {"key": "bag", "title": "Crossbody"}, {}, 0,
+                       {"summary": "Shortened the strap", "test": "Clears elbow"})
+            self.assertIn("Clears elbow", store.edit_index(db)["bag"])
+
     def test_picture_repair_preserves_fit_membership_and_custom_images(self):
         image = "data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA=="
         data = example()

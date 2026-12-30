@@ -1,6 +1,7 @@
 """The same library from a terminal, script or browser."""
 
 import argparse
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -8,7 +9,7 @@ import sqlite3
 import sys
 from tempfile import TemporaryDirectory
 
-from . import model as m, store
+from . import inventory, model as m, store
 
 
 def parser():
@@ -49,6 +50,12 @@ def parser():
     p.add_argument("--status", choices=m.STATUS, default="")
     p.add_argument("--file", action="append", default=[], help="Fingerprint this local artifact")
     p.add_argument("--if-revision", type=int, help="Reject a stale edit or repeated submission")
+    p = subs.add_parser("scan", help="Find unlinked asset files under one local folder")
+    p.add_argument("folder", type=Path)
+    p.add_argument("--include-linked", action="store_true", help="Also list matching keys and folder references")
+    p.add_argument("--extension", action="append", default=[], help="Include another extension, for example png")
+    p.add_argument("--since", type=Path, help="Compare names, sizes and timestamps with a saved scan index")
+    p.add_argument("--save-index", type=Path, help="Write a new private JSON index for later comparison")
     p = subs.add_parser("check", help="Compare explicit files with their last recorded hashes")
     p.add_argument("key")
     p.add_argument("files", nargs="+")
@@ -135,8 +142,10 @@ def stats(db):
     for item in items:
         category = item["category"]
         counts[category] = counts.get(category, 0) + 1
+    history = store.activity_index(db)
     return dict(items=len(items), sets=len(groups), withFiles=sum(bool(c["local"]["files"]) for c in rows),
-                edits=sum(c["revision"] - 1 for c in rows), categories=dict(sorted(counts.items())))
+                edits=sum(c["editCount"] for c in history.values()), editedCards=len(history),
+                revisions=sum(c["revision"] for c in rows), categories=dict(sorted(counts.items())))
 
 
 def run(db, args):
@@ -185,6 +194,18 @@ def main(argv=None):
                     server.serve(path, args.port, not args.no_browser, demo=True)
             else:
                 server.serve(args.library, getattr(args, "port", 0), not getattr(args, "no_browser", False))
+            return 0
+        if args.command == "scan":
+            file = store.home(args.library) / "wardrobe.sqlite3"
+            m.require(file.is_file(), "Open the library first or specify its folder with --library")
+            with closing(sqlite3.connect(file.as_uri() + "?mode=ro", uri=True)) as db:
+                db.row_factory = sqlite3.Row
+                result = inventory.scan(db, args.folder, extra=args.extension, include_linked=args.include_linked,
+                                        since=args.since, save_index=args.save_index)
+            if args.json:
+                print(json.dumps(result))
+            else:
+                inventory.print_scan(result)
             return 0
         with store.connect(args.library) as db:
             output = run(db, args)

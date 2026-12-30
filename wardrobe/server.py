@@ -24,18 +24,16 @@ POLICY = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'sel
 
 
 def card_info(db, key):
-    return {**store.find(db, key), "history": store.history(db, key)}
+    found = store.find(db, key)
+    activity = store.activity_index(db, key).get(key, {})
+    return {**found, **activity, "history": store.history(db, key)}
 
 
 def listing(db):
     result = []
-    edits = store.edit_index(db)
-    latest = {r["id"]: json.loads(r["event"]).get("summary", "") for r in db.execute(
-        "SELECT c.id, j.event FROM cards c JOIN journal j ON j.card=c.id AND j.rev=c.rev WHERE c.rev>1")}
+    edits = store.activity_index(db)
     for c in store.cards(db):
-        if c["revision"] > 1:
-            c["editText"] = edits.get(c["entry"]["key"], "")
-            c["lastEdit"] = latest.get(c["entry"]["key"], "")
+        c.update(edits.get(c["entry"]["key"], {}))
         local = c.pop("local")
         c["tags"] = local["tags"]
         c["sources"] = local["sources"]

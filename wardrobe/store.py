@@ -76,14 +76,32 @@ def history(db, identity):
     return [dict(revision=r["rev"], date=r["stamp"], **json.loads(r["event"])) for r in rows]
 
 
-def edit_index(db):
-    """Find an old fix by what was tested, even after a later edit."""
-    notes = {}
-    for row in db.execute("SELECT card,event FROM journal WHERE rev>1 ORDER BY card,rev DESC"):
+def activity_index(db, key=None):
+    """Keep import housekeeping in full history, separate from the last hands-on edit."""
+    query = "SELECT card,rev,stamp,event FROM journal"
+    args = ()
+    if key is not None:
+        query += " WHERE card=?"
+        args = (key,)
+    out = {}
+    for row in db.execute(query + " ORDER BY card,rev DESC", args):
         event = json.loads(row["event"])
-        values = (event.get(k) for k in ("summary", "project", "version", "test", "next"))
-        notes.setdefault(row["card"], []).append(" ".join(filter(None, values)))
-    return {k: " ".join(events) for k, events in notes.items()}
+        if event.get("origin") == "import":
+            continue
+        details = [event.get(k) for k in ("project", "version", "test", "next")]
+        if row["rev"] == 1 and not any(details):
+            continue
+        activity = out.setdefault(row["card"], dict(
+            lastEdit=event["summary"], lastRevision=row["rev"], editedAt=row["stamp"], editCount=0, words=[]))
+        activity["editCount"] += 1
+        activity["words"].extend(filter(None, [event["summary"], *details]))
+    for activity in out.values():
+        activity["editText"] = " ".join(activity.pop("words"))
+    return out
+
+
+def edit_index(db):
+    return {key: value["editText"] for key, value in activity_index(db).items()}
 
 
 def _write(db, kind, entry, local, event, rev=0):
@@ -155,7 +173,7 @@ def _update_existing(db, prior, entry, ext, result, preview, fill_images):
         changes.append("Linked new source evidence")
         result["enriched"] += 1
     if changes and not preview:
-        _write(db, prior["kind"], current, ext, {"summary": ". ".join(changes)}, prior["revision"])
+        _write(db, prior["kind"], current, ext, {"summary": ". ".join(changes), "origin": "import"}, prior["revision"])
 
 
 def _ingest(db, incoming, private, preview, fill_images):

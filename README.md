@@ -27,6 +27,8 @@ Your browser opens a local editor. Keep the terminal open while you work. Press 
 3. **Log edit** records what changed, what you checked and where to pick up. Use **Link files** to paste a checkpoint path, then find it by filename. **Update a fit** advances one base without changing the original product version.
 4. **History** can restore an earlier description, fit, picture or set membership. This adds a revision and leaves the files on disk untouched.
 
+To check an existing folder for files you missed, run `python -m wardrobe scan "path/to/assets"`. This reads filenames and compares them with your library. It never imports a folder on its own.
+
 ### Where things live
 
 The editor listens on this computer only. It stores one SQLite database in `~/.wardrobe` unless you choose a different folder with `--library` or `WARDROBE_LIBRARY`. Keep that folder outside source control. The database is **not encrypted**. Anyone who can read it can see the collection. Keep the terminal link private.

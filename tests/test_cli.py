@@ -48,6 +48,71 @@ class TerminalTest(unittest.TestCase):
         self.assertEqual(self.call("search", "heel")[0]["revision"], 3)
         self.assertEqual(self.call("stats")["edits"], 2)
 
+    def test_folder_check_distinguishes_shared_files_and_container_links(self):
+        folder = self.root / "stock"
+        pack = folder / "pack"
+        pack.mkdir(parents=True)
+        shared = pack / "rig.FBX"
+        other = pack / "strap.blend"
+        nearby = folder / "package"
+        nearby.mkdir()
+        loose = nearby / "new.unitypackage"
+        image = folder / "texture.png"
+        for path in [shared, other, loose, image, folder / "ignore.blend1"]:
+            path.touch()
+        self.assertIn("error", self.call("scan", folder, exit_code=2))
+        self.assertFalse((self.root / "inventory").exists())
+        intake = self.root / "intake.json"
+        keys = ["one", "two", "set"]
+        intake.write_text(json.dumps({
+            "format": "wardrobe.intake/1",
+            "items": [{"key": k, "title": k} for k in keys],
+            "local": {"one": {"files": [str(shared)]}, "two": {"files": [str(shared)]},
+                      "set": {"files": [str(pack)]}},
+        }), encoding="utf-8")
+        self.call("import", intake)
+        stats = self.call("stats")
+        report = self.call("scan", folder)
+        self.assertEqual(report["unlinked"], [str(loose)])
+        self.assertEqual((report["total"], report["direct"], report["viaFolder"]), (3, 1, 1))
+        self.assertNotIn("linked", report)
+        report = self.call("scan", folder, "--extension", ".PNG", "--include-linked")
+        self.assertCountEqual(report["unlinked"], [str(loose), str(image)])
+        links = {row["path"]: row for row in report["linked"]}
+        self.assertEqual(links[str(shared)]["keys"], ["one", "two"])
+        self.assertEqual(links[str(other)]["reference"], str(pack))
+        self.assertIn("error", self.call("scan", folder, "--extension", "../../", exit_code=2))
+        self.assertEqual(stats, self.call("stats"))
+
+    def test_scan_reveals_new_and_revised_files_inside_an_existing_bundle(self):
+        pack = self.root / "bundle"
+        pack.mkdir()
+        asset = pack / "glove.fbx"
+        asset.touch()
+        intake = self.root / "intake.json"
+        intake.write_text(json.dumps({
+            "format": "wardrobe.intake/1", "items": [{"key": "pair", "title": "Gloves"}],
+            "local": {"pair": {"files": [str(pack)]}},
+        }), encoding="utf8")
+        self.call("import", intake)
+        index = self.root / "before.json"
+        self.call("scan", pack, "--save-index", index)
+        original = index.read_bytes()
+        self.assertEqual(self.call("scan", pack, "--since", index)["changes"], [])
+        asset.write_bytes(b"new version")
+        new = pack / "second.blend"
+        new.touch()
+        result = self.call("scan", pack, "--since", index)
+        self.assertEqual(result["unlinked"], [])
+        self.assertEqual(result["changes"], [
+            {"path": str(asset), "keys": ["pair"], "status": "modified"},
+            {"path": str(new), "keys": ["pair"], "status": "new"},
+        ])
+        for flags in [("--since", index, "--extension", "png"), ("--since", intake), ("--save-index", index)]:
+            self.assertIn("error", self.call("scan", pack, *flags, exit_code=2))
+        self.assertIn("error", self.call("scan", self.root, "--since", index, exit_code=2))
+        self.assertEqual(index.read_bytes(), original)
+
     def test_fill_images_is_optional_and_dry_run_never_writes(self):
         file = self.root / "picture.json"
         item = {"title": "Desk", "key": "desk", "thumbnail": "data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA=="}

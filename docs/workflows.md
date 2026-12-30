@@ -32,6 +32,28 @@ python -m wardrobe record jacket "Raised the cuffs to clear the gloves" --base N
 
 Without `--base`, the work revision stays in the private history. With it, the revision also appears on the fit in catalog exports. Fit status can be `planned`, `fitted` or `tested`.
 
+## Find files you missed
+
+~~~sh
+python -m wardrobe scan "path/to/assets"
+python -m wardrobe --json scan "path/to/assets" --include-linked --extension png
+~~~
+
+The first command lists unlinked files and any paths it skipped. It checks models, Blender files, Unity packages and prefabs, archives and layered source files. Use `--extension` to add another type. The scan skips source control folders, avoids symbolic links and junctions, and never opens the assets. It reads the existing library without changing it.
+
+Use `--include-linked` to see which keys a file belongs to. A direct link takes priority over a matching parent folder. A folder match can mean an item has an entire archive attached. Check the individual file before using it as a fit. An unlinked file might be another version of a piece you already own.
+
+To find new versions inside linked folders, save a private index. Compare against it the next time you work in that folder.
+
+~~~sh
+python -m wardrobe scan "path/to/assets" --save-index ../before.json
+python -m wardrobe scan "path/to/assets" --since ../before.json
+~~~
+
+The index contains filenames, sizes and modification times. Keep it outside the checkout. The second command lists new files and possible changes with the matching keys. Check the actual file before logging an edit. A new timestamp alone can trigger a match. Files removed since the scan are omitted. After review, save a new index under a fresh name with the same folder and extensions.
+
+Importing new links or filling images leaves the last hands-on note in **Edit history**. The full history on a card still shows those imports. Restoring an older revision brings back the details and links it had at the time.
+
 ## Bring in a catalog
 
 The transfer menu reads `vrdex.library/1` and `vrdex.library/2`. An import previews new records and differences before it writes. For bulk intake with private evidence, make a JSON file **outside this checkout**.

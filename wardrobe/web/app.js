@@ -22,7 +22,7 @@ function drawNav() {
   const nav = $("nav");
   nav.replaceChildren(navRow("Library", "Library", "Library", all.length),
     navRow("Outfits & sets", "Sets", "Outfits", sets().length),
-    navRow("Edit history", "history", "Edits", state.cards.filter(c => c.revision > 1).length),
+    navRow("Edit history", "history", "Edits", state.cards.filter(c => c.lastRevision).length),
     node("h3", "eyebrow", "Categories"));
   for (const area of Object.keys(state.types)) {
     const count = all.filter(c => state.sections.get(c.entry.category) === area).length;
@@ -42,7 +42,7 @@ const installed = c => c.sources.includes("Installed package");
 
 function selected(c) {
   if (view.area === "Outfits") return c.kind === "group";
-  if (view.area === "Edits") return c.revision > 1;
+  if (view.area === "Edits") return Boolean(c.lastRevision);
   if (view.area === "Files") return c.fileCount > 0;
   if (view.area === "Receipts") return receipt(c);
   if (view.area === "Installed") return installed(c);
@@ -71,10 +71,11 @@ function index() {
   }
 }
 
+const lastChange = c => view.area === "Edits" ? c.editedAt : c.updated;
 const sorters = {
   featured: (a, b) => Number(featured(b)) - Number(featured(a)),
   az: (a, b) => a.entry.title.localeCompare(b.entry.title),
-  newest: (a, b) => b.updated.localeCompare(a.updated),
+  newest: (a, b) => lastChange(b).localeCompare(lastChange(a)),
   purchase: (a, b) => b.acquired.localeCompare(a.acquired)
 };
 
@@ -138,8 +139,8 @@ function recent(list) {
   for (const c of list.slice(0, view.limit)) {
     const r = button("", () => show(c.entry.key), null, "recent-row");
     const info = node("div", "", node("strong", "", c.entry.title), node("small", "", c.lastEdit || "Updated record"));
-    r.append(photo(c), info, node("span", "count", "r" + c.revision),
-      node("small", "", new Date(c.updated).toLocaleDateString()), icon("right"));
+    r.append(photo(c), info, node("span", "count", "r" + c.lastRevision),
+      node("small", "", new Date(c.editedAt).toLocaleDateString()), icon("right"));
     rows.append(r);
   }
   return rows;

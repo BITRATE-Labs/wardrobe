@@ -138,8 +138,8 @@ function related(title, keys, next) {
 function overview(c, next) {
   const e = c.entry, parents = state.parents.get(e.key);
   const panel = node("div", "column");
-  if (c.revision > 1) {
-    const event = c.history[0];
+  const event = c.history.find(h => h.revision === c.lastRevision);
+  if (event) {
     panel.append(node("section", "last-edit", node("strong", "", "Last edit"), node("p", "", event.summary),
       event.next && node("small", "", "Next · " + event.next)));
   }
@@ -329,24 +329,28 @@ async function encodeImage(file, group) {
   } finally { img.close(); }
 }
 
-function photoControl(c, formState) {
+function photoControl(c, formState, clearPreview) {
   const attr = c.kind === "group" ? "cover" : "thumbnail";
   const picker = node("input");
   picker.type = "file";
   picker.accept = "image/png,image/jpeg,image/webp";
   picker.hidden = true;
   const line = node("div", "photo-control");
+  function update(value) {
+    c.entry[attr] = value;
+    clearPreview();
+    render();
+  }
   function render() {
     line.replaceChildren(photo(c), button(c.entry[attr] ? "Replace image" : "Add image", () => picker.click(), "photo"), picker);
-    if (c.entry[attr]) line.append(button("Remove", () => { c.entry[attr] = ""; render(); }, null, "link"));
+    if (c.entry[attr]) line.append(button("Remove", () => update(""), null, "link"));
   }
   picker.onchange = async () => {
     if (!picker.files[0]) return;
     formState.save.disabled = true;
     try {
-      c.entry[attr] = await encodeImage(picker.files[0], c.kind === "group");
+      update(await encodeImage(picker.files[0], c.kind === "group"));
       formState.error.textContent = "";
-      render();
     } catch (e) { formState.error.textContent = e.message; }
     finally { picker.value = ""; formState.save.disabled = false; }
   };
@@ -378,6 +382,11 @@ function privateFields(local) {
   const context = input(local.context, "Private notes about this source or fit", 8000, 4);
   return { el: fold("Private details", note("Stays in the local library."), field("Tags", tags),
     pair(field("Sources", sources), field("Acquired", acquired)), field("File links", files), field("Working notes", context)),
+    clearPreview: () => {
+      if (!local.tags.includes("Mesh preview")) return;
+      local.tags = local.tags.filter(t => t !== "Mesh preview");
+      tags.value = listOf(tags.value).filter(t => t !== "Mesh preview").join(", ");
+    },
     read: () => ({ tags: listOf(tags.value), sources: listOf(sources.value), acquired: acquired.value,
       files: fileLinks(files.value), context: context.value }) };
 }
@@ -412,7 +421,7 @@ function edit(source) {
     await changed(result, revision ? "Changes saved" : "Added to library");
   }, true);
   const body = actions.body;
-  body.append(photoControl(c, actions), field("Title", title), metadata.el, priv.el);
+  body.append(photoControl(c, actions, priv.clearPreview), field("Title", title), metadata.el, priv.el);
   if (revision) body.append(field("Change note", message));
   else body.append(fold("Custom key", field("Stable key", key)));
   title.focus();

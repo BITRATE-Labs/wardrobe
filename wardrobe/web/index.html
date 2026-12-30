@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Wardrobe</title>
+  <link rel="stylesheet" href="/ui.css">
+  <link rel="icon" href="data:,">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="wordmark">
+      <button class="icon-only flat mobile" id="toggle" aria-label="Show navigation" data-icon="menu"></button>
+      <span class="logo" data-icon="mark"></span>Wardrobe
+    </div>
+    <div class="bar">
+      <label class="search"><span data-icon="search"></span><input id="search" type="search" placeholder="Search items, creators and past edits" aria-label="Search library"><kbd>/</kbd></label>
+      <span id="mode"></span>
+      <button id="transfer" class="icon-only" title="Import, export or back up" aria-label="Import, export or back up" data-icon="transfer"></button>
+      <button id="add" class="primary" data-icon="plus">Add <span class="wide">item</span></button>
+    </div>
+  </header>
+  <aside>
+    <nav aria-label="Library"></nav>
+    <div class="local"><span data-icon="storage"></span><div><strong id="location">Local library</strong><small id="location-note">Stored on this computer</small></div></div>
+  </aside>
+  <main id="main">
+    <div id="intro" class="section"><h1>Library</h1></div>
+    <div id="results"><div id="loading">Opening library…</div></div>
+  </main>
+  <dialog id="drawer" aria-labelledby="drawer-title"></dialog>
+  <dialog id="task" aria-labelledby="task-title"></dialog>
+  <div id="notice" role="status"></div>
+  <noscript>Enable JavaScript to open Wardrobe.</noscript>
+</body>
+</html>

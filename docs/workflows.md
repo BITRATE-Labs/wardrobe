@@ -1,0 +1,69 @@
+# Working with an existing collection
+
+Use the same library for the editor and your tools. The examples below run from the checkout. Put global options such as `--json` and `--library` before the command.
+
+## One piece, several looks
+
+~~~sh
+python -m wardrobe add jacket "Pilot jacket" --category Layers --version 2.1
+python -m wardrobe add headphones "Relay headphones" --category Accessories
+python -m wardrobe add evening "After hours" --member jacket --member headphones
+python -m wardrobe search jacket
+python -m wardrobe --json show jacket
+~~~
+
+A key stays the same when the title changes. In the editor, click the key below the item title to copy it. Use `show` to get the latest revision, file paths, parent sets and the entire edit history. Use `stats` for category totals.
+
+## After an edit
+
+Read the item first. Use its current revision in the next command.
+
+~~~sh
+python -m wardrobe record jacket "Raised the cuffs to clear the gloves" --base Nova --version fit03 --status fitted --tested "Elbows clear at full bend" --next "Test the wrist strap" --if-revision 1
+~~~
+
+- A stale revision stops the write. Read the latest entry and reconcile before retrying.
+- Add `--file path/to/jacket.blend` to fingerprint a saved file. Repeat the flag to include an export or a test report. Only paths, sizes and SHA-256 hashes are stored.
+- Run `python -m wardrobe check jacket path/to/jacket.blend` to compare the current file with its last recorded fingerprint.
+- For a world prop, use `--project` and skip the avatar base. The edit still appears in search.
+- Search by an earlier finding with `python -m wardrobe --json search cuffs`. In the browser, closing an open detail panel and switching away and back refreshes the list.
+
+Without `--base`, the work revision stays in the private history. With it, the revision also appears on the fit in catalog exports. Fit status can be `planned`, `fitted` or `tested`.
+
+## Bring in a catalog
+
+The transfer menu reads `vrdex.library/1` and `vrdex.library/2`. An import previews new records and differences before it writes. For bulk intake with private evidence, make a JSON file **outside this checkout**.
+
+~~~json
+{
+  "format": "wardrobe.intake/1",
+  "items": [
+    {"key": "desk", "title": "Desk lamp", "category": "Lighting", "stockVersion": "1.2"}
+  ],
+  "groups": [
+    {"key": "studio", "title": "Studio corner", "items": ["desk"], "groups": []}
+  ],
+  "local": {
+    "desk": {
+      "tags": ["Brass"],
+      "sources": ["Receipt"],
+      "context": "The box contains two shade sizes."
+    }
+  }
+}
+~~~
+
+~~~sh
+python -m wardrobe import ../intake.json --dry-run
+python -m wardrobe import ../intake.json
+~~~
+
+Every set must refer to records inside the same file. Keys must be unique. A set can have several parents, but loops are rejected. For each existing key, private intake can append new tags, source labels and file paths and fill an empty acquisition date or working note. Review the `different` keys separately. Import leaves their descriptions and fits alone.
+
+An item can also have `creator`, `sourceUrl` (a public HTTPS listing), `notes`, `thumbnail` and up to twelve `fits`. Each fit has a `base`, `status`, optional `revision` and `notes`. A set can have a `cover`. The editor resizes images for transfer. In private intake, `local` also accepts `files` (a list of paths) and `acquired` (a date string). A source label containing “receipt” appears under Receipts. Use “Installed package” for an installed dependency. Neither label proves permission to redistribute an asset.
+
+## Back up and recover
+
+Use **Library files → Create backup** or run `python -m wardrobe backup ../collection-backup.sqlite3`. Keep a separate copy of the database backup and the files it points to. To recover, copy a verified backup to a **new** empty folder as `wardrobe.sqlite3` and open it with `python -m wardrobe --library ../recovered`. Check your items and history there before retiring another copy.
+
+A catalog export deliberately leaves out local sources and history. It can still contain private notes in visible fields, store links or images you cannot redistribute. Check the destination's size limits and review it before transfer.

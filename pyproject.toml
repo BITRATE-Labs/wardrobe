@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wardrobe-local"
+version = "0.1.0"
+description = "A local library for avatar outfits, world assets and the edits that make them yours."
+requires-python = ">=3.11"
+readme = "README.md"
+dependencies = []
+
+[project.scripts]
+wardrobe = "wardrobe.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["wardrobe*"]
+
+[tool.setuptools.package-data]
+wardrobe = ["web/*"]

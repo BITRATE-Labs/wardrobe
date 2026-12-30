@@ -210,6 +210,7 @@ textarea { resize: vertical; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: 14px; }
 .photo-control .picture { width: 82px; border-radius: 8px; }
 .photo-control .link { align-self: center; }
+.form-body > [role=status]:empty { display: none; }
 .fold { border-top: 1px solid var(--line); }
 .fold summary { font-weight: 600; padding: 12px 2px 3px; }
 .fold[open] > *:not(summary) { margin-top: 12px; }

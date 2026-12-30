@@ -61,6 +61,26 @@ class LoopbackTest(unittest.TestCase):
         self.post("list", 415, **{"Content-Type": "text/plain"})
         self.post("detail", 400, {"key": "missing"})
 
+    def test_record_links_in_one_revision_without_reading_local_files(self):
+        key = "sample.stride"
+        path = r"offline\work\cuff-v3.blend"
+        edit = {"key": key, "revision": 1, "links": [path, path, "drafts/sleeve.fbx"],
+                "event": {"summary": "Adjusted cuffs", "version": "3"}, "base": "Nova"}
+        card = self.post("record", payload=edit)
+        self.assertEqual(card["revision"], 2)
+        self.assertEqual(card["history"][0]["links"], [path, "drafts/sleeve.fbx"])
+        self.assertNotIn("artifacts", card["history"][0])
+        self.assertEqual(card["local"]["files"].count(path), 1)
+        row = next(c for c in self.post("list")["cards"] if c["entry"]["key"] == key)
+        self.assertIn("cuff-v3.blend", row["fileNames"])
+        self.assertNotIn("offline", str(row))
+        self.assertNotIn("cuff-v3.blend", str(self.post("export")))
+        for invalid in ("file", None, [1], [""]):
+            self.post("record", 400, {**edit, "revision": 2, "links": invalid})
+        self.assertEqual(self.post("detail", payload={"key": key})["revision"], 2)
+        restored = self.post("restore", payload={"key": key, "at": 1, "revision": 2})
+        self.assertNotIn(path, restored["local"]["files"])
+
     def test_editor_log_restore_and_reimport(self):
         key = "sample.pilot"
         card = self.post("detail", payload={"key": key})

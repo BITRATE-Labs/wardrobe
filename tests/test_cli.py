@@ -48,6 +48,18 @@ class TerminalTest(unittest.TestCase):
         self.assertEqual(self.call("search", "heel")[0]["revision"], 3)
         self.assertEqual(self.call("stats")["edits"], 2)
 
+    def test_fill_images_is_optional_and_dry_run_never_writes(self):
+        file = self.root / "picture.json"
+        item = {"title": "Desk", "key": "desk", "thumbnail": "data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA=="}
+        file.write_text(json.dumps({"format": "vrdex.library/2", "items": [item]}), encoding="utf8")
+        self.call("add", "desk", "Desk")
+        self.assertEqual(self.call("import", file)["fillable"], ["desk"])
+        self.assertEqual(self.call("import", file, "--fill-images", "--dry-run")["filled"], ["desk"])
+        self.assertEqual(self.call("show", "desk")["revision"], 1)
+        self.assertEqual(self.call("import", file, "--fill-images")["filled"], ["desk"])
+        self.assertEqual(self.call("show", "desk")["revision"], 2)
+        self.assertEqual(self.call("import", file, "--fill-images")["unchanged"], 1)
+
     def test_transfer_and_cli_dry_run(self):
         file = self.root / "catalog.json"
         self.call("add", "green", "Tree", "--category", "Nature")

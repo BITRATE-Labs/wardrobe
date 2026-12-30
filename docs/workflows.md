@@ -16,7 +16,9 @@ A key stays the same when the title changes. In the editor, click the key below 
 
 ## After an edit
 
-Read the item first. Use its current revision in the next command.
+In the editor, open **Log edit**. Expand **Link files** to paste paths, one per line. You can paste quoted paths from a file manager. The browser stores these as private references and never opens the files. Search by filename or use **Sources** to copy a path.
+
+For a scripted edit, read the item first and pass its current revision.
 
 ~~~sh
 python -m wardrobe record jacket "Raised the cuffs to clear the gloves" --base Nova --version fit03 --status fitted --tested "Elbows clear at full bend" --next "Test the wrist strap" --if-revision 1
@@ -59,6 +61,8 @@ python -m wardrobe import ../intake.json
 ~~~
 
 Every set must refer to records inside the same file. Keys must be unique. A set can have several parents, but loops are rejected. For each existing key, private intake can append new tags, source labels and file paths and fill an empty acquisition date or working note. Review the `different` keys separately. Import leaves their descriptions and fits alone.
+
+If an item or set needs a picture and every other field matches, **Fill missing images** can add it. In the terminal, include `--fill-images` with `--dry-run` to see the affected keys in `filled`. Remove `--dry-run` to apply. Without the option, eligible keys are listed under `fillable` and their images stay blank. A changed fit, a different member order or an existing picture prevents replacement.
 
 An item can also have `creator`, `sourceUrl` (a public HTTPS listing), `notes`, `thumbnail` and up to twelve `fits`. Each fit has a `base`, `status`, optional `revision` and `notes`. A set can have a `cover`. The editor resizes images for transfer. In private intake, `local` also accepts `files` (a list of paths) and `acquired` (a date string). A source label containing “receipt” appears under Receipts. Use “Installed package” for an installed dependency. Neither label proves permission to redistribute an asset.
 

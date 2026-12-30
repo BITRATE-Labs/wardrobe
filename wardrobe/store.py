@@ -122,13 +122,13 @@ def _prepare(payload):
         ("item", items), ("group", groups)) for row in rows]
 
 
-def ingest(db, payload, *, preview=False):
+def ingest(db, payload, *, preview=False, fill_images=False):
     """Add missing cards. Only private intake can attach evidence to existing cards."""
     incoming = _prepare(payload)
     open_write(db)
     db.execute("SAVEPOINT intake")
     try:
-        return _ingest(db, incoming, payload["format"] == FORMAT, preview)
+        return _ingest(db, incoming, payload["format"] == FORMAT, preview, fill_images)
     except BaseException:
         db.execute("ROLLBACK TO intake")
         raise
@@ -136,7 +136,29 @@ def ingest(db, payload, *, preview=False):
         db.execute("RELEASE intake")
 
 
-def _ingest(db, incoming, private, preview):
+def _update_existing(db, prior, entry, ext, result, preview, fill_images):
+    current = prior["entry"]
+    field = "cover" if prior["kind"] == "group" else "thumbnail"
+    changes = []
+    if current == entry:
+        result["unchanged"] += 1
+    elif entry[field] and not current[field] and {**entry, field: ""} == current:
+        if fill_images:
+            current = entry
+            result.setdefault("filled", []).append(entry["key"])
+            changes.append("Added missing image")
+        else:
+            result.setdefault("fillable", []).append(entry["key"])
+    else:
+        result["different"].append(entry["key"])
+    if prior["local"] != ext:
+        changes.append("Linked new source evidence")
+        result["enriched"] += 1
+    if changes and not preview:
+        _write(db, prior["kind"], current, ext, {"summary": ". ".join(changes)}, prior["revision"])
+
+
+def _ingest(db, incoming, private, preview, fill_images):
     existing = {c["entry"]["key"]: c for c in cards(db)}
     result = {"items": 0, "groups": 0, "unchanged": 0, "different": [], "enriched": 0}
     for kind, entry, local in incoming:
@@ -144,16 +166,8 @@ def _ingest(db, incoming, private, preview):
         prior = existing.get(k)
         if prior:
             m.require(prior["kind"] == kind, f"Key used for a different record type: {k}")
-            if prior["entry"] != entry:
-                result["different"].append(k)
-            else:
-                result["unchanged"] += 1
-            if private:
-                ext = merge_evidence(prior["local"], local)
-                if prior["local"] != ext:
-                    result["enriched"] += 1
-                    if not preview:
-                        _write(db, kind, prior["entry"], ext, {"summary": "Linked new source evidence"}, prior["revision"])
+            ext = merge_evidence(prior["local"], local) if private else prior["local"]
+            _update_existing(db, prior, entry, ext, result, preview, fill_images)
             continue
         result[kind + "s"] += 1
         if not preview:
@@ -184,11 +198,13 @@ def save(db, kind, entry, local, rev, event):
     if kind == "group":
         items, groups = split(cards(db))
         m.check_links(items, [g for g in groups if g["key"] != identity] + [entry])
-    m.only(event, ("summary", "project", "version", "test", "next", "artifacts"))
+    m.only(event, ("summary", "project", "version", "test", "next", "artifacts", "links"))
     note = {"summary": m.text(event.get("summary"), 1200, needed=True)}
     for field, limit in (("project", 160), ("version", 120), ("test", 1800), ("next", 1800)):
         if event.get(field):
             note[field] = m.text(event[field], limit)
+    if "links" in event:
+        note["links"] = m.extra({"files": event["links"]})["files"]
     if event.get("artifacts"):
         files = m.array(event["artifacts"], 64)
         for f in files:
@@ -215,7 +231,7 @@ def fingerprint(path):
     return {"path": str(p), "sha256": hash_value, "bytes": after.st_size}
 
 
-def capture(db, identity, note, files=(), *, revision=None, base="", state=""):
+def capture(db, identity, note, files=(), *, revision=None, base="", state="", links=None):
     """Append a private finding and optionally advance a named fit."""
     artifacts = [fingerprint(p) for p in files]
     open_write(db)
@@ -223,9 +239,13 @@ def capture(db, identity, note, files=(), *, revision=None, base="", state=""):
     entry, local, rev = current["entry"], current["local"], current["revision"]
     if revision is not None and rev != revision:
         raise Conflict(f"Expected revision {revision}, found {rev}")
+    references = m.extra({"files": [] if links is None else links})["files"]
+    if references:
+        note = {**note, "links": references}
     if artifacts:
         note = {**note, "artifacts": artifacts}
-        local["files"] = list(dict.fromkeys(local["files"] + [f["path"] for f in artifacts]))
+    paths = references + [f["path"] for f in artifacts]
+    local["files"] = list(dict.fromkeys(local["files"] + paths))
     if base:
         m.require(current["kind"] == "item", "Fits belong to individual items")
         base = m.text(base, 120, needed=True)

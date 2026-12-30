@@ -24,7 +24,7 @@ Your browser opens a local editor. Keep the terminal open while you work. Press 
 
 1. **Add item** saves a piece, creator, product page, picture and optional fits. Put purchase details and file paths under **Private details**.
 2. **New set** brings pieces together. A pair of boots can belong to several outfits. A lighting rig can be a set inside a stage.
-3. **Log edit** records what changed, what you checked and where to pick up. Expand **Update a fit** to advance a particular base without changing the original product version.
+3. **Log edit** records what changed, what you checked and where to pick up. Use **Link files** to paste a checkpoint path, then find it by filename. **Update a fit** advances one base without changing the original product version.
 4. **History** can restore an earlier description, fit, picture or set membership. This adds a revision and leaves the files on disk untouched.
 
 ### Where things live
@@ -35,7 +35,7 @@ The editor listens on this computer only. It stores one SQLite database in `~/.w
 | --- | --- |
 | Create backup | All cards, pictures, local evidence and edit history in a new database file |
 | Export | Titles, creators, links, pictures, item notes, fits and sets. Review this file before sharing. |
-| Import | Adds missing keys and reports differences. Existing edits stay in place. |
+| Import | Adds missing keys and flags differences. Optionally fills blank images on matching records. |
 
 Linked meshes, projects and archives stay where you put them. Back them up separately. This app does not upload assets, watch folders or change a Unity or Blender project.
 

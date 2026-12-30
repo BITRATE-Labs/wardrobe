@@ -57,6 +57,38 @@ class LibraryTest(unittest.TestCase):
             self.assertEqual(card["local"]["tags"], ["local-tag", "extra"])
             self.assertEqual(card["revision"], 3)
 
+    def test_picture_repair_preserves_fit_membership_and_custom_images(self):
+        image = "data:image/webp;base64,UklGRhoAAABXRUJQVlA4TA0AAAAvAAAAEAcQERGIiP4HAA=="
+        data = example()
+        data["local"]["cape"]["files"].append("snapshot.blend")
+        for item in data["items"]:
+            item["thumbnail"] = image
+        for group in data["groups"]:
+            group["cover"] = image
+        data["groups"][0]["items"].append("lamp")
+        data["items"][1]["fits"] = [{"base": "Nova"}]
+        with store.connect(self.folder) as db:
+            plan = store.ingest(db, data, preview=True)
+            self.assertEqual(plan["fillable"], ["cape", "light"])
+            self.assertEqual(store.find(db, "cape")["revision"], 1)
+            result = store.ingest(db, data, fill_images=True)
+            self.assertEqual(result["filled"], ["cape", "light"])
+            self.assertEqual(result["different"], ["lamp", "night"])
+            self.assertEqual(result["enriched"], 1)
+            cape = store.find(db, "cape")
+            self.assertEqual(cape["revision"], 2)
+            self.assertEqual(cape["entry"]["thumbnail"], image)
+            self.assertEqual(cape["local"]["files"], ["local-file", "snapshot.blend"])
+            self.assertEqual(store.find(db, "night")["entry"]["cover"], "")
+            self.assertEqual(store.find(db, "light")["entry"]["cover"], image)
+            self.assertEqual(store.find(db, "lamp")["entry"]["fits"], [])
+            self.assertNotIn("filled", store.ingest(db, data, fill_images=True))
+            data["items"][0]["thumbnail"] = ""
+            store.ingest(db, data, fill_images=True)
+            self.assertEqual(cape, store.find(db, "cape"))
+            store.restore(db, "cape", 1, 2)
+            self.assertEqual(store.find(db, "cape")["entry"]["thumbnail"], "")
+
     def test_capture_restore_and_file_fingerprint(self):
         path = self.root / "coat.fbx"
         path.write_bytes(b"example")

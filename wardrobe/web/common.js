@@ -32,6 +32,7 @@ export function replaceCard(c) {
   const { local, history, ...summary } = c;
   const fresh = { ...summary, tags: local.tags, sources: local.sources, acquired: local.acquired,
     fileCount: local.files.length, lastEdit: history[0].summary,
+    fileNames: local.files.map(p => p.split(/[\\/]/).filter(Boolean).at(-1)),
     editText: history.filter(h => h.revision > 1)
       .flatMap(h => [h.summary, h.project, h.version, h.test, h.next]).join(" ") };
   const index = state.cards.findIndex(x => x.entry.key === c.entry.key);

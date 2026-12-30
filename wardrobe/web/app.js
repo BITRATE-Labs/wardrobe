@@ -66,7 +66,7 @@ function index() {
     const e = c.entry;
     const parents = state.parents.get(e.key) || [];
     const members = [...e.items || [], ...e.groups || []].map(k => state.byKey.get(k)?.entry.title);
-    c.words = clean([e.title, e.key, e.creator, e.category, e.stockVersion, e.notes, c.editText, ...c.tags, ...c.sources,
+    c.words = clean([e.title, e.key, e.creator, e.category, e.stockVersion, e.notes, c.editText, ...c.tags, ...c.sources, ...c.fileNames,
       ...parents.map(p => p.entry.title), ...members, ...(e.fits || []).flatMap(f => [f.base, f.revision, f.notes])].join(" "));
   }
 }

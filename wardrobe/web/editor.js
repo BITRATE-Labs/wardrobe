@@ -4,6 +4,7 @@ import { icon } from "./art.js";
 
 const titleCase = v => v[0].toUpperCase() + v.slice(1);
 const listOf = (s, sep = ",") => s.split(sep).map(x => x.trim()).filter(Boolean);
+const fileLinks = value => listOf(value, "\n").map(s => s.replace(/^"(.*)"$/, "$1")).filter(Boolean);
 const statuses = ["planned", "fitted", "tested"].map(s => [s, titleCase(s)]);
 const field = (label, control) => node("label", "field", node("span", "", label), control);
 const heading = text => node("h3", "minor", text);
@@ -188,6 +189,10 @@ function historyView(c) {
     const item = node("article", "", node("small", "", meta.join(" · ")), node("strong", "pre", event.summary));
     if (event.test) item.append(heading("Checked"), node("p", "pre", event.test));
     if (event.next) item.append(heading("Next"), node("p", "pre", event.next));
+    if (event.links?.length) {
+      const links = event.links.map(path => node("p", "pre", path));
+      item.append(fold("Linked paths", ...links));
+    }
     if (event.artifacts?.length) {
       const files = event.artifacts.map(f => node("div", "artifact", node("p", "pre", f.path),
         node("code", "", "SHA-256 · " + f.sha256)));
@@ -216,11 +221,12 @@ function record(c) {
   const project = input("", "Project or scene", 160);
   const tested = input("", "How did it look? What still needs testing?", 1800, 2);
   const todo = input("", "Where to pick up next time", 1800, 2);
+  const files = input("", "Paste one file or folder path per line", 100000, 3);
   const base = input("", "Base name");
   const status = select("Fit status", [["", "Keep status"], ...statuses]);
   const { body } = form("Log edit", "Save edit", async () => {
     const result = await request("record", { key: c.entry.key, revision: c.revision, base: base.value,
-      status: status.value, event: { summary: summary.value, project: project.value,
+      status: status.value, links: fileLinks(files.value), event: { summary: summary.value, project: project.value,
         version: version.value, test: tested.value, next: todo.value } });
     await changed(result, "Edit recorded", "History");
   });
@@ -230,6 +236,8 @@ function record(c) {
     body.append(fold("Update a fit", pair(field("Avatar base", suggestions(base, baseNames())), field("Status", status)),
       note("Fill in a base to save this revision on its fit. A new base starts as planned.")));
   }
+  body.append(fold("Link files", field("File paths", files),
+    note("Saved privately with this edit. The editor only stores the paths.")));
   summary.focus();
 }
 
@@ -371,7 +379,7 @@ function privateFields(local) {
   return { el: fold("Private details", note("Stays in the local library."), field("Tags", tags),
     pair(field("Sources", sources), field("Acquired", acquired)), field("File links", files), field("Working notes", context)),
     read: () => ({ tags: listOf(tags.value), sources: listOf(sources.value), acquired: acquired.value,
-      files: listOf(files.value, "\n"), context: context.value }) };
+      files: fileLinks(files.value), context: context.value }) };
 }
 
 export function create(kind, category = "Other") {
@@ -420,49 +428,91 @@ async function download() {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 
+function importReview(status, report) {
+  const { items, groups, unchanged, different, fillable = [] } = report;
+  const counts = [];
+  if (items) counts.push(items === 1 ? "1 new item" : items + " new items");
+  if (groups) counts.push(groups === 1 ? "1 new set" : groups + " new sets");
+  if (unchanged) counts.push(unchanged + " already present");
+  status.replaceChildren();
+  if (counts.length) status.append(node("p", "", counts.join(" · ")));
+  if (different.length) {
+    const label = different.length === 1 ? "Keep 1 local version" : "Keep " + different.length + " local versions";
+    status.append(fold(label, note("These details differ from the file."), ...recordNames(different)));
+  }
+  if (fillable.length) {
+    status.append(fold("Matching records without images", ...recordNames(fillable)));
+  }
+  if (!status.childElementCount) status.append("This catalog is empty.");
+}
+
+function recordNames(keys) {
+  return keys.map(key => {
+    const title = state.byKey.get(key)?.entry.title;
+    return node("p", "pre", title ? title + " · " + key : key);
+  });
+}
+
 export function transfers() {
   task.classList.remove("large");
   const panel = node("div", "form-body");
-  const result = node("p", "pre");
+  const result = node("div", "column");
+  const backupResult = node("p", "pre");
+  backupResult.setAttribute("role", "status");
   result.setAttribute("role", "status");
   const file = node("input");
   file.type = "file";
   file.accept = ".json,application/json";
   file.hidden = true;
   let incoming;
-  function action(label, name, fn) {
+  function action(label, name, fn, message = result) {
     const b = button(label, async () => {
       b.disabled = true;
-      try { await fn(); } catch (e) { result.textContent = e.message; }
+      try { await fn(); } catch (e) { message.textContent = e.message; }
       finally { b.disabled = false; }
     }, name);
     return b;
   }
-  const apply = action("Import missing records", "upload", async () => {
-    const response = await request("import", { data: incoming, apply: true });
+  const fill = node("input");
+  fill.type = "checkbox";
+  const caption = node("span");
+  const option = node("label", "pick", fill, caption);
+  option.hidden = true;
+  const apply = action("Import selection", "upload", async () => {
+    const response = await request("import", { data: incoming, apply: true, fillImages: fill.checked });
     await relist();
     closeDialog(task);
-    notice("Added " + response.items + " items and " + response.groups + " sets.");
+    const changes = [[response.items, "item"], [response.groups, "set"], [response.filled?.length, "image"]]
+      .filter(([count]) => count).map(([count, noun]) => count + " " + noun + (count === 1 ? "" : "s"));
+    notice(changes.length ? "Added " + changes.join(", ") + "." : "Already up to date.");
   });
   apply.hidden = true;
   file.onchange = async () => {
     apply.hidden = true;
+    option.hidden = true;
+    fill.checked = false;
     if (!file.files[0]) return;
+    choose.disabled = true;
     try {
       if (file.files[0].size > 64000000) throw Error("Choose a file under 64 MB.");
       incoming = JSON.parse(await file.files[0].text());
       const v = await request("import", { data: incoming });
-      result.textContent = v.items + " new items, " + v.groups + " new sets. " + v.unchanged +
-        " already present. " + v.different.length + " different records will be kept as they are.";
-      apply.hidden = !(v.items + v.groups);
+      importReview(result, v);
+      const count = v.fillable?.length || 0;
+      option.hidden = !count;
+      caption.textContent = count === 1 ? "Fill 1 missing image" : "Fill " + count + " missing images";
+      fill.onchange = () => { apply.hidden = !(v.items + v.groups || fill.checked); };
+      fill.onchange();
     } catch (e) { result.textContent = e.message; }
     file.value = "";
+    choose.disabled = false;
   };
+  const choose = button("Import", () => file.click(), "upload");
   panel.append(heading("Catalog"), note("Imports add missing keys. Exports include pictures, titles, notes and fits. Review before sharing."),
-    node("div", "actions", button("Import", () => file.click(), "upload"), action("Export", "download", download)), file,
+    node("div", "actions", choose, action("Export", "download", download)), file, result, option, apply,
     heading("Private backup"), note("Save the full database and edit history in your library’s Backups folder. Linked files stay in place."),
     action("Create backup", "storage", async () => {
-      result.textContent = "Backup saved\n" + (await request("backup")).path;
-    }), result, apply);
+      backupResult.textContent = "Backup saved\n" + (await request("backup")).path;
+    }, backupResult), backupResult);
   openDialog(task, "Library files", panel);
 }

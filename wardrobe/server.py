@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import secrets
 import sqlite3
 import sys
@@ -40,6 +40,7 @@ def listing(db):
         c["tags"] = local["tags"]
         c["sources"] = local["sources"]
         c["fileCount"] = len(local["files"])
+        c["fileNames"] = [PureWindowsPath(p).name for p in local["files"]]
         c["acquired"] = local["acquired"]
         result.append(c)
     return result
@@ -57,7 +58,8 @@ def api(db, op, body, demo):
         data = body.get("data")
         m.require(isinstance(data, dict) and data.get("format") in ("vrdex.library/1", "vrdex.library/2"),
                   "Choose a catalog export. Use the terminal for a private intake file.")
-        return store.ingest(db, data, preview=body.get("apply") is not True)
+        return store.ingest(db, data, preview=body.get("apply") is not True,
+                            fill_images=body.get("fillImages") is True)
     if op == "save":
         entry = body.get("entry")
         event = {"summary": body.get("summary")}
@@ -69,7 +71,7 @@ def api(db, op, body, demo):
         event = body.get("event")
         m.only(event, ("summary", "project", "test", "version", "next"))
         store.capture(db, key, event, revision=revision, base=m.text(body.get("base", ""), 120),
-                      state=m.text(body.get("status", ""), 12))
+                      state=m.text(body.get("status", ""), 12), links=m.array(body.get("links", [])))
     elif op == "restore":
         m.require(type(body.get("at")) is int and 0 < body["at"] < revision, "Choose an older revision")
         store.restore(db, key, body["at"], revision)

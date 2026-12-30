@@ -59,6 +59,7 @@ def parser():
     p = subs.add_parser("import", help="Add missing items and sets without replacing edits")
     p.add_argument("path", type=Path)
     p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--fill-images", action="store_true", help="Add missing pictures to otherwise matching records")
     for key, help_text in (("export", "Write catalog metadata, fits and pictures to a new JSON file"),
                            ("backup", "Create a full private SQLite backup in a new file")):
         p = subs.add_parser(key, help=help_text)
@@ -149,7 +150,8 @@ def run(db, args):
     if command == "check":
         return compare(db, args.key, args.files)
     if command == "import":
-        return {"dryRun": args.dry_run, **store.ingest(db, m.read_file(args.path), preview=args.dry_run)}
+        report = store.ingest(db, m.read_file(args.path), preview=args.dry_run, fill_images=args.fill_images)
+        return {"dryRun": args.dry_run, **report}
     if command == "backup":
         return {"privateBackup": store.backup(db, args.path)}
     if command == "export":
